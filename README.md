@@ -197,8 +197,12 @@ Configuración, una sola vez:
 powershell -ExecutionPolicy Bypass -File scripts\iniciar-nexo.ps1 -Tunel
 ```
 
-**Apagar:** cerrar la ventana de ngrok (o `Ctrl+C` en ella). Para apagar
-también el backend, cerrar la ventana de `runserver`. Mientras el túnel
+**Apagar:** cerrar la ventana de ngrok (o `Ctrl+C` en ella) apaga solo el
+túnel. Para apagar túnel y backend de una vez (cierra también sus ventanas):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\detener-nexo.ps1
+``` Mientras el túnel
 está apagado, la app simplemente no puede sincronizar (reintenta después).
 
 Seguridad con el túnel abierto:
