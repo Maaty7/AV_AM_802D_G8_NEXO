@@ -19,7 +19,7 @@
         powershell -ExecutionPolicy Bypass -File scripts\iniciar-nexo.ps1 -Tunel
 
 .PARAMETER Tunel
-    Inicia tambien "ngrok http --domain=<NGROK_DOMAIN> 8000" en otra ventana.
+    Inicia tambien "ngrok http --url=https://<NGROK_DOMAIN> 8000" en otra ventana.
 #>
 
 param(
@@ -146,6 +146,16 @@ if ($Tunel) {
         if ($dominio) { $dominio = ($dominio -replace "^https?://", "").TrimEnd("/") }
 
         $ngrok = Get-Command ngrok -ErrorAction SilentlyContinue
+        if (-not $ngrok) {
+            # Recien instalado con winget, el PATH de esta ventana puede estar desactualizado:
+            # se recarga desde el registro y se busca tambien en la carpeta de paquetes de winget.
+            $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+            $ngrok = Get-Command ngrok -ErrorAction SilentlyContinue
+            if (-not $ngrok) {
+                $exe = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Ngrok.Ngrok*\ngrok.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($exe) { $ngrok = Get-Command $exe.FullName }
+            }
+        }
         if (-not $dominio) {
             Escribir-Error "No se encontro NGROK_DOMAIN en backend/.env. Agrega NGROK_DOMAIN=tu-dominio.ngrok-free.app."
         } elseif ($dominio -notmatch "^[A-Za-z0-9.-]+$") {
@@ -155,8 +165,15 @@ if ($Tunel) {
         } elseif (Get-Process ngrok -ErrorAction SilentlyContinue) {
             Escribir-Aviso "ngrok ya esta corriendo. Asumo que el tunel ya esta abierto en https://$dominio"
         } else {
-            Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$($ngrok.Source)' http --domain=$dominio 8000"
-            Start-Sleep -Seconds 5
+            # ngrok corre en su propia ventana; el registro queda en %TEMP%\nexo-ngrok.log por si falla.
+            $logNgrok = Join-Path $env:TEMP "nexo-ngrok.log"
+            Remove-Item $logNgrok -ErrorAction SilentlyContinue
+            Start-Process -FilePath $ngrok.Source -ArgumentList "http", "--url=https://$dominio", "8000", "--log=`"$logNgrok`"", "--log-level=info"
+            Start-Sleep -Seconds 6
+            if (-not (Get-Process ngrok -ErrorAction SilentlyContinue)) {
+                Escribir-Error "ngrok se cerro al iniciar. Ultimas lineas de $($logNgrok):"
+                Get-Content $logNgrok -Tail 5 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" }
+            }
             try {
                 $respuesta = Invoke-WebRequest -Uri "https://$dominio/api/cuentas/login/" -Method Post -Body "{}" `
                     -ContentType "application/json" -Headers @{ "ngrok-skip-browser-warning" = "true" } `

@@ -190,7 +190,7 @@ Configuración, una sola vez:
    y reinstalar la app una vez.
 
 **Encender:** levanta todo y abre el túnel en otra ventana
-(`ngrok http --domain=<NGROK_DOMAIN> 8000`, leyendo el dominio desde
+(`ngrok http --url=https://<NGROK_DOMAIN> 8000`, leyendo el dominio desde
 `backend/.env`):
 
 ```powershell
