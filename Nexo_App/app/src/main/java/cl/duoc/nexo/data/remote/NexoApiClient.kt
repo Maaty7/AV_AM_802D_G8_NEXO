@@ -118,6 +118,9 @@ object NexoApiClient {
             try {
                 val conexion = abrirConexionPost("${baseUrl}api/informes/", jsonInforme, token = token)
                 val codigo = conexion.responseCode
+                // Leer y cerrar la respuesta deja la conexión libre para reutilizarla
+                // (keep-alive) en la siguiente subida, en vez de abrir una nueva.
+                descartarRespuesta(conexion, codigo)
                 when {
                     codigo in 200..299 -> ResultadoSubida.Exito
                     codigo == 401 || codigo == 403 -> ResultadoSubida.NoAutorizado
@@ -167,6 +170,15 @@ object NexoApiClient {
             mensajes.joinToString(" ").ifBlank { "El servidor rechazó la solicitud." }
         } catch (e: Exception) {
             "El servidor rechazó la solicitud."
+        }
+    }
+
+    private fun descartarRespuesta(conexion: HttpURLConnection, codigo: Int) {
+        try {
+            val flujo = if (codigo in 200..299) conexion.inputStream else conexion.errorStream
+            flujo?.use { it.readBytes() }
+        } catch (e: IOException) {
+            // Solo afecta la reutilización de la conexión; el código ya se leyó.
         }
     }
 
