@@ -10,6 +10,7 @@ import java.net.URL
 
 private const val TAG = "NexoApiClient"
 private const val TIMEOUT_MS = 15_000
+internal const val CABECERA_NGROK_SKIP_WARNING = "ngrok-skip-browser-warning"
 
 /**
  * Resultado de registrarse o iniciar sesión — ninguno de los dos devuelve
@@ -175,6 +176,9 @@ object NexoApiClient {
         conexion.connectTimeout = TIMEOUT_MS
         conexion.readTimeout = TIMEOUT_MS
         conexion.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        // Evita la página de aviso que ngrok muestra a navegadores cuando el
+        // backend se usa a través del túnel; sin efecto en la red local.
+        conexion.setRequestProperty(CABECERA_NGROK_SKIP_WARNING, "true")
         if (token != null) {
             conexion.setRequestProperty("Authorization", "Token $token")
         }

@@ -12,7 +12,19 @@
 
     Ejecutar desde cualquier carpeta:
         powershell -ExecutionPolicy Bypass -File scripts\iniciar-nexo.ps1
+
+    Con -Tunel, ademas abre en otra ventana un tunel HTTPS de ngrok hacia el
+    puerto 8000, para que telefonos en otras redes usen el backend. El
+    dominio se lee de NGROK_DOMAIN en backend/.env (nunca se escribe aca):
+        powershell -ExecutionPolicy Bypass -File scripts\iniciar-nexo.ps1 -Tunel
+
+.PARAMETER Tunel
+    Inicia tambien "ngrok http --domain=<NGROK_DOMAIN> 8000" en otra ventana.
 #>
+
+param(
+    [switch]$Tunel
+)
 
 $raiz = Split-Path -Parent $PSScriptRoot
 $backend = Join-Path $raiz "backend"
@@ -119,6 +131,51 @@ try {
     Escribir-Ok "http://127.0.0.1:8000/admin/ responde (codigo $($respuesta.StatusCode))."
 } catch {
     Escribir-Error "No se pudo verificar http://127.0.0.1:8000/admin/ : $($_.Exception.Message)"
+}
+
+# --- 6. Tunel de ngrok (opcional) -------------------------------------------
+if ($Tunel) {
+    Escribir-Paso "Tunel de ngrok"
+    try {
+        $envBackend = Join-Path $backend ".env"
+        $dominio = $null
+        if (Test-Path $envBackend) {
+            $lineaDominio = Get-Content $envBackend | Where-Object { $_ -match "^\s*NGROK_DOMAIN\s*=" } | Select-Object -First 1
+            if ($lineaDominio) { $dominio = ($lineaDominio -split "=", 2)[1].Trim().Trim('"').Trim("'") }
+        }
+        if ($dominio) { $dominio = ($dominio -replace "^https?://", "").TrimEnd("/") }
+
+        $ngrok = Get-Command ngrok -ErrorAction SilentlyContinue
+        if (-not $dominio) {
+            Escribir-Error "No se encontro NGROK_DOMAIN en backend/.env. Agrega NGROK_DOMAIN=tu-dominio.ngrok-free.app."
+        } elseif ($dominio -notmatch "^[A-Za-z0-9.-]+$") {
+            Escribir-Error "NGROK_DOMAIN en backend/.env no parece un dominio valido."
+        } elseif (-not $ngrok) {
+            Escribir-Error "No se encontro ngrok. Instalalo con: winget install --id Ngrok.Ngrok -e"
+        } elseif (Get-Process ngrok -ErrorAction SilentlyContinue) {
+            Escribir-Aviso "ngrok ya esta corriendo. Asumo que el tunel ya esta abierto en https://$dominio"
+        } else {
+            Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$($ngrok.Source)' http --domain=$dominio 8000"
+            Start-Sleep -Seconds 5
+            try {
+                $respuesta = Invoke-WebRequest -Uri "https://$dominio/api/cuentas/login/" -Method Post -Body "{}" `
+                    -ContentType "application/json" -Headers @{ "ngrok-skip-browser-warning" = "true" } `
+                    -UseBasicParsing -ErrorAction Stop
+                Escribir-Ok "Tunel activo: https://$dominio (codigo $($respuesta.StatusCode))."
+            } catch {
+                $codigo = $null
+                if ($_.Exception.Response) { $codigo = [int]$_.Exception.Response.StatusCode }
+                if ($codigo -eq 400) {
+                    Escribir-Ok "Tunel activo: https://$dominio responde la API."
+                } else {
+                    Escribir-Aviso "No se pudo confirmar el tunel en https://$dominio ($($_.Exception.Message)). Revisa la ventana de ngrok."
+                }
+            }
+            Write-Host "  Para apagarlo: cierra la ventana de ngrok (o Ctrl+C en ella)." -ForegroundColor Cyan
+        }
+    } catch {
+        Escribir-Error $_.Exception.Message
+    }
 }
 
 Write-Host "`nListo. Si la IP cambio, no olvides reinstalar la app con .\gradlew installDebug." -ForegroundColor Cyan

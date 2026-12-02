@@ -15,6 +15,7 @@ from .serializers import (
     RegistroSerializer,
     VerificarCodigoSerializer,
 )
+from .throttles import ThrottlePorIP
 from .verificacion import enviar_codigo_por_correo, crear_desafio, generar_codigo_numerico, hash_codigo
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,8 @@ def _emitir_desafio(usuario: Usuario) -> Response:
 
 class RegistroView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ThrottlePorIP]
+    throttle_scope = "cuentas_registro"
 
     def post(self, request):
         serializer = RegistroSerializer(data=request.data)
@@ -46,6 +49,8 @@ class RegistroView(APIView):
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ThrottlePorIP]
+    throttle_scope = "cuentas_login"
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data, context={"request": request})
@@ -58,6 +63,8 @@ class VerificarCodigoView(APIView):
     """Único lugar donde se entrega un token — solo tras un código correcto, vigente y no usado."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [ThrottlePorIP]
+    throttle_scope = "cuentas_verificar"
 
     def post(self, request):
         serializer = VerificarCodigoSerializer(data=request.data)
@@ -78,6 +85,8 @@ class VerificarCodigoView(APIView):
 
 class ReenviarCodigoView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ThrottlePorIP]
+    throttle_scope = "cuentas_reenviar"
 
     def post(self, request):
         serializer = ReenviarCodigoSerializer(data=request.data)
