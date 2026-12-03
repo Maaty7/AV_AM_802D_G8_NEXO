@@ -202,8 +202,39 @@ túnel. Para apagar túnel y backend de una vez (cierra también sus ventanas):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\detener-nexo.ps1
-``` Mientras el túnel
-está apagado, la app simplemente no puede sincronizar (reintenta después).
+```
+
+Mientras el túnel está apagado, la app simplemente no puede sincronizar
+(no se pierde nada: se vuelve a sincronizar al encenderlo).
+
+#### Usar NEXO en otro dispositivo (otra red o datos móviles)
+
+La app compilada con `nexo.backend.url` apunta siempre al túnel, así que
+funciona igual con cualquier Wi-Fi o con datos móviles, sin reinstalar
+aunque cambie la red o la IP del computador.
+
+1. En el computador: encender el backend y el túnel (`iniciar-nexo.ps1 -Tunel`)
+   y dejarlo encendido, sin suspender, mientras se quiera sincronizar.
+2. Generar el APK (`./gradlew assembleDebug` en `Nexo_App`; queda en
+   `app/build/outputs/apk/debug/app-debug.apk`) y pasarlo al teléfono
+   (WhatsApp, Drive, correo o cable).
+3. Abrirlo en el teléfono. Si Android lo pide, permitir **"instalar apps
+   desconocidas"** para la app desde la que se abrió. Si el teléfono ya
+   tenía NEXO (firmada con la misma clave de debug), se instala encima sin
+   perder datos.
+4. En la app: **Ajustes → Vincular cuenta**, iniciar sesión o registrarse
+   (llega un código de 6 dígitos al correo) y tocar **Sincronizar ahora**.
+5. Para probar fuera de casa: apagar el Wi-Fi, usar datos móviles y
+   sincronizar.
+
+Notas:
+
+- El plan gratuito de ngrok acepta 100 conexiones por minuto, así que la
+  app sube los informes a un ritmo de ~70 por minuto (con muchos informes,
+  dejar la pantalla abierta un par de minutos). Si una subida falla, espera
+  30 s y reintenta.
+- Si el computador está apagado o el túnel cerrado, la app avisa que no
+  puede conectar; basta con sincronizar de nuevo después.
 
 Seguridad con el túnel abierto:
 
