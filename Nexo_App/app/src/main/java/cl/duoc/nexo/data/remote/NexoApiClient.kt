@@ -10,7 +10,6 @@ import java.net.URL
 
 private const val TAG = "NexoApiClient"
 private const val TIMEOUT_MS = 15_000
-internal const val CABECERA_NGROK_SKIP_WARNING = "ngrok-skip-browser-warning"
 
 /**
  * Resultado de registrarse o iniciar sesión — ninguno de los dos devuelve
@@ -118,9 +117,6 @@ object NexoApiClient {
             try {
                 val conexion = abrirConexionPost("${baseUrl}api/informes/", jsonInforme, token = token)
                 val codigo = conexion.responseCode
-                // Leer y cerrar la respuesta deja la conexión libre para reutilizarla
-                // (keep-alive) en la siguiente subida, en vez de abrir una nueva.
-                descartarRespuesta(conexion, codigo)
                 when {
                     codigo in 200..299 -> ResultadoSubida.Exito
                     codigo == 401 || codigo == 403 -> ResultadoSubida.NoAutorizado
@@ -173,24 +169,12 @@ object NexoApiClient {
         }
     }
 
-    private fun descartarRespuesta(conexion: HttpURLConnection, codigo: Int) {
-        try {
-            val flujo = if (codigo in 200..299) conexion.inputStream else conexion.errorStream
-            flujo?.use { it.readBytes() }
-        } catch (e: IOException) {
-            // Solo afecta la reutilización de la conexión; el código ya se leyó.
-        }
-    }
-
     private fun abrirConexionPost(url: String, cuerpo: String, token: String? = null): HttpURLConnection {
         val conexion = URL(url).openConnection() as HttpURLConnection
         conexion.requestMethod = "POST"
         conexion.connectTimeout = TIMEOUT_MS
         conexion.readTimeout = TIMEOUT_MS
         conexion.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        // Evita la página de aviso que ngrok muestra a navegadores cuando el
-        // backend se usa a través del túnel; sin efecto en la red local.
-        conexion.setRequestProperty(CABECERA_NGROK_SKIP_WARNING, "true")
         if (token != null) {
             conexion.setRequestProperty("Authorization", "Token $token")
         }

@@ -19,33 +19,10 @@ val localProperties = Properties().apply {
         FileInputStream(archivo).use { load(it) }
     }
 }
-val backendIpDebug: String = localProperties.getProperty("nexo.backend.ip", "127.0.0.1").trim()
-
-/**
- * URL base completa del backend (p. ej. el túnel HTTPS de ngrok), también
- * desde local.properties: nexo.backend.url=https://<dominio>. Si está, tiene
- * prioridad sobre nexo.backend.ip y solo se acepta HTTPS — con ella la build
- * de debug no permite ningún tráfico sin cifrar.
- */
-val backendUrlDebug: String? = localProperties.getProperty("nexo.backend.url")
-    ?.trim()
-    ?.takeIf { it.isNotEmpty() }
-    ?.let { url ->
-        require(url.startsWith("https://", ignoreCase = true)) {
-            "nexo.backend.url en local.properties debe empezar con https:// (se recibió \"$url\")."
-        }
-        if (url.endsWith("/")) url else "$url/"
-    }
-
-/** BASE_URL de debug: la URL completa si se configuró; si no, HTTP hacia la IP local. */
-val baseUrlDebug: String = backendUrlDebug ?: "http://$backendIpDebug:8000/"
-
-/** Host al que se permite HTTP sin cifrar en debug: ninguno si se usa nexo.backend.url. */
-val hostSinCifrarDebug: String = if (backendUrlDebug != null) "" else backendIpDebug
+val backendIpDebug: String = localProperties.getProperty("nexo.backend.ip", "127.0.0.1")
 
 /** Genera res/xml/network_security_config.xml para debug con la IP leída arriba — nunca un archivo estático versionado. */
 abstract class GenerarNetworkSecurityConfigTask : DefaultTask() {
-    /** Host con HTTP sin cifrar permitido; vacío = ninguno (solo HTTPS). */
     @get:Input
     abstract val ip: Property<String>
 
@@ -56,26 +33,16 @@ abstract class GenerarNetworkSecurityConfigTask : DefaultTask() {
     fun generar() {
         val carpetaXml = outputDir.get().asFile.resolve("xml")
         carpetaXml.mkdirs()
-        val host = ip.get()
-        val contenido = if (host.isEmpty()) {
+        carpetaXml.resolve("network_security_config.xml").writeText(
             """
             <?xml version="1.0" encoding="utf-8"?>
             <network-security-config>
-                <base-config cleartextTrafficPermitted="false" />
-            </network-security-config>
-            """.trimIndent()
-        } else {
-            """
-            <?xml version="1.0" encoding="utf-8"?>
-            <network-security-config>
-                <base-config cleartextTrafficPermitted="false" />
                 <domain-config cleartextTrafficPermitted="true">
-                    <domain includeSubdomains="false">$host</domain>
+                    <domain includeSubdomains="false">${ip.get()}</domain>
                 </domain-config>
             </network-security-config>
             """.trimIndent()
-        }
-        carpetaXml.resolve("network_security_config.xml").writeText(contenido)
+        )
     }
 }
 
@@ -97,13 +64,13 @@ android {
 
     buildTypes {
         debug {
-            // Viene de local.properties — ver más arriba. Con
-            // nexo.backend.url (túnel HTTPS) se usa esa URL y no se permite
-            // tráfico sin cifrar. Si no, se usa nexo.backend.ip: el
-            // network_security_config de debug (generado por Gradle, ver
-            // GenerarNetworkSecurityConfigTask) permite HTTP únicamente hacia
-            // esa IP. En release no existe ese permiso: ahí solo funciona HTTPS.
-            buildConfigField("String", "BASE_URL", "\"$baseUrlDebug\"")
+            // La IP viene de local.properties (nexo.backend.ip) — ver más
+            // arriba. Solo alcanzable dentro de la red local: el
+            // network_security_config de debug (generado por Gradle con esta
+            // misma IP, ver GenerarNetworkSecurityConfigTask) permite tráfico
+            // sin cifrar únicamente hacia ella. En release no existe ese
+            // permiso: ahí solo funciona HTTPS.
+            buildConfigField("String", "BASE_URL", "\"http://$backendIpDebug:8000/\"")
         }
         release {
             optimization {
@@ -128,7 +95,7 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val nombreTarea = "generar${variant.name.replaceFirstChar { it.uppercase() }}NetworkSecurityConfig"
         val tareaGenerar = tasks.register(nombreTarea, GenerarNetworkSecurityConfigTask::class.java) {
-            ip.set(hostSinCifrarDebug)
+            ip.set(backendIpDebug)
             outputDir.set(layout.buildDirectory.dir("generated/nexo/${variant.name}/res"))
         }
         variant.sources.res?.addGeneratedSourceDirectory(tareaGenerar, GenerarNetworkSecurityConfigTask::outputDir)

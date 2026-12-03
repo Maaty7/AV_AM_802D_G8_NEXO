@@ -16,16 +16,9 @@ import cl.duoc.nexo.data.remote.ResultadoSubida
 import cl.duoc.nexo.data.remote.ResultadoVerificacion
 import cl.duoc.nexo.domain.construirJsonInforme
 import cl.duoc.nexo.pdf.InformePdfGenerator
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** ~70 informes por minuto como máximo: bajo el límite de 100 conexiones/min del túnel de ngrok. */
-private const val PAUSA_ENTRE_SUBIDAS_MS = 850L
-
-/** Si una subida falla por red, espera a que se libere el límite por minuto del túnel antes de reintentar. */
-private const val ESPERA_REINTENTO_MS = 30_000L
-
-private const val MENSAJE_ERROR_RED ="No se pudo conectar al servidor. Revisa tu conexión y que el servidor esté corriendo."
+private const val MENSAJE_ERROR_RED = "No se pudo conectar al servidor. Revisa tu conexión y que el servidor esté corriendo."
 
 class VincularCuentaViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -159,29 +152,15 @@ class VincularCuentaViewModel(application: Application) : AndroidViewModel(appli
             var sinRed = false
             var tokenInvalido = false
 
-            // Se sube de a uno y con una pausa entre informes: el túnel de ngrok
-            // (plan gratuito) acepta como máximo 100 conexiones por minuto y
-            // rechaza las que pasan de ese límite. Si una subida falla por red,
-            // se espera a que se libere el límite y se reintenta una vez; si
-            // vuelve a fallar, se asume que no hay conexión y se corta.
-            for ((indice, informe) in informes.withIndex()) {
-                mensajeSincronizacion = "Subiendo ${indice + 1} de ${informes.size}…"
+            informes.forEach { informe ->
                 val pdfBase64 = InformePdfGenerator.generarAdjuntoBase64SiReciente(context, informe)
                 val json = construirJsonInforme(informe, dispositivoUuid, dispositivoNombre, pdfBase64)
-                var resultado = NexoApiClient.subirInforme(BuildConfig.BASE_URL, token, json)
-                if (resultado is ResultadoSubida.ErrorDeRed) {
-                    mensajeSincronizacion = "Esperando al servidor para seguir (${indice + 1} de ${informes.size})…"
-                    delay(ESPERA_REINTENTO_MS)
-                    resultado = NexoApiClient.subirInforme(BuildConfig.BASE_URL, token, json)
-                }
-                when (resultado) {
+                when (NexoApiClient.subirInforme(BuildConfig.BASE_URL, token, json)) {
                     is ResultadoSubida.Exito -> exitosos++
                     is ResultadoSubida.ErrorDeRed -> sinRed = true
                     is ResultadoSubida.NoAutorizado -> tokenInvalido = true
                     is ResultadoSubida.ErrorServidor -> Unit
                 }
-                if (sinRed || tokenInvalido) break
-                if (indice < informes.lastIndex) delay(PAUSA_ENTRE_SUBIDAS_MS)
             }
 
             when {
@@ -190,12 +169,7 @@ class VincularCuentaViewModel(application: Application) : AndroidViewModel(appli
                     error = "La sesión ya no es válida. Vincula la cuenta de nuevo."
                 }
                 sinRed && exitosos == 0 -> {
-                    mensajeSincronizacion = null
                     error = MENSAJE_ERROR_RED
-                }
-                sinRed -> {
-                    mensajeSincronizacion = "$exitosos de ${informes.size} informes sincronizados. " +
-                        "Se perdió la conexión: toca Sincronizar ahora para subir el resto."
                 }
                 else -> {
                     mensajeSincronizacion = "$exitosos de ${informes.size} informes sincronizados."

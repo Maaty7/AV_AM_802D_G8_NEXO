@@ -117,14 +117,6 @@ material de referencia de diseño.
    Sin esta clave, la build de debug usa `127.0.0.1` por defecto. Más
    detalles en `backend/README.md`.
 
-   Para usar el backend desde **otras redes** (túnel HTTPS de ngrok, ver
-   más abajo), agrega en cambio la URL completa. Tiene prioridad sobre
-   `nexo.backend.ip`, debe ser HTTPS y con ella la app no permite ningún
-   tráfico sin cifrar:
-   ```properties
-   nexo.backend.url=https://TU_DOMINIO.ngrok-free.app
-   ```
-
 ## Cómo levantar el backend
 
 Instrucciones completas, con cada comando exacto, en
@@ -165,86 +157,6 @@ ambos archivos a mano y reinstalar la app con `.\gradlew installDebug`);
 corre `python manage.py migrate`; y levanta `runserver 0.0.0.0:8000` en
 una ventana nueva de PowerShell (si detecta que el puerto 8000 ya está en
 uso, no abre una segunda). El script no contiene contraseñas ni IPs fijas.
-
-### Túnel HTTPS con ngrok (teléfonos en otras redes)
-
-Con un dominio estático gratuito de ngrok, la app apunta siempre a la misma
-URL HTTPS y no hay que reinstalarla aunque cambie la red o la IP.
-
-Configuración, una sola vez:
-
-1. Instalar ngrok y guardar el authtoken (queda en la configuración del
-   usuario de Windows, no en el repo):
-   ```powershell
-   winget install --id Ngrok.Ngrok -e
-   ngrok config add-authtoken TU_AUTHTOKEN
-   ```
-2. En `backend/.env` (no versionado) agregar el dominio estático del
-   dashboard de ngrok (*Domains*) y sumarlo a los hosts permitidos:
-   ```properties
-   NGROK_DOMAIN=TU_DOMINIO.ngrok-free.app
-   DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,TU_IP_LOCAL,TU_DOMINIO.ngrok-free.app
-   CSRF_TRUSTED_ORIGINS=https://TU_DOMINIO.ngrok-free.app
-   ```
-3. En `Nexo_App/local.properties`: `nexo.backend.url=https://TU_DOMINIO.ngrok-free.app`
-   y reinstalar la app una vez.
-
-**Encender:** levanta todo y abre el túnel en otra ventana
-(`ngrok http --url=https://<NGROK_DOMAIN> 8000`, leyendo el dominio desde
-`backend/.env`):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\iniciar-nexo.ps1 -Tunel
-```
-
-**Apagar:** cerrar la ventana de ngrok (o `Ctrl+C` en ella) apaga solo el
-túnel. Para apagar túnel y backend de una vez (cierra también sus ventanas):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\detener-nexo.ps1
-```
-
-Mientras el túnel está apagado, la app simplemente no puede sincronizar
-(no se pierde nada: se vuelve a sincronizar al encenderlo).
-
-#### Usar NEXO en otro dispositivo (otra red o datos móviles)
-
-La app compilada con `nexo.backend.url` apunta siempre al túnel, así que
-funciona igual con cualquier Wi-Fi o con datos móviles, sin reinstalar
-aunque cambie la red o la IP del computador.
-
-1. En el computador: encender el backend y el túnel (`iniciar-nexo.ps1 -Tunel`)
-   y dejarlo encendido, sin suspender, mientras se quiera sincronizar.
-2. Generar el APK (`./gradlew assembleDebug` en `Nexo_App`; queda en
-   `app/build/outputs/apk/debug/app-debug.apk`) y pasarlo al teléfono
-   (WhatsApp, Drive, correo o cable).
-3. Abrirlo en el teléfono. Si Android lo pide, permitir **"instalar apps
-   desconocidas"** para la app desde la que se abrió. Si el teléfono ya
-   tenía NEXO (firmada con la misma clave de debug), se instala encima sin
-   perder datos.
-4. En la app: **Ajustes → Vincular cuenta**, iniciar sesión o registrarse
-   (llega un código de 6 dígitos al correo) y tocar **Sincronizar ahora**.
-5. Para probar fuera de casa: apagar el Wi-Fi, usar datos móviles y
-   sincronizar.
-
-Notas:
-
-- El plan gratuito de ngrok acepta 100 conexiones por minuto, así que la
-  app sube los informes a un ritmo de ~70 por minuto (con muchos informes,
-  dejar la pantalla abierta un par de minutos). Si una subida falla, espera
-  30 s y reintenta.
-- Si el computador está apagado o el túnel cerrado, la app avisa que no
-  puede conectar; basta con sincronizar de nuevo después.
-
-Seguridad con el túnel abierto:
-
-- `/admin/` solo responde desde la propia máquina (`localhost` /
-  `127.0.0.1`); por el túnel o desde la red local devuelve 404.
-- Login, registro y reenvío de código: máximo 10 peticiones por minuto por
-  IP; verificar código: 5 por minuto (después responde 429).
-- Usar `DJANGO_DEBUG=False` y una `DJANGO_SECRET_KEY` larga y aleatoria en
-  `backend/.env`. Los estáticos del admin los sirve WhiteNoise, así que el
-  admin se sigue viendo bien en local con `DEBUG=False`.
 
 ## Cómo correr los tests
 
