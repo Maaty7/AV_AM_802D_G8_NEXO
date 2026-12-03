@@ -19,6 +19,8 @@ environ.Env.read_env(BASE_DIR / ".env")
 SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["127.0.0.1", "localhost"])
+# Orígenes HTTPS confiables para CSRF (p. ej. el dominio del túnel de ngrok).
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -36,6 +38,10 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Sirve los estáticos (CSS/JS del admin) también con DEBUG=False.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    # /admin/ solo desde la propia máquina; desde la red o el túnel da 404.
+    "config.middleware.AdminSoloLocalMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -96,6 +102,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    # Límite de intentos por IP en los endpoints públicos de cuentas (ver
+    # cuentas/throttles.py). Se aplica por vista con ScopedRateThrottle.
+    "DEFAULT_THROTTLE_RATES": {
+        "cuentas_login": "10/min",
+        "cuentas_registro": "10/min",
+        "cuentas_verificar": "5/min",
+        "cuentas_reenviar": "10/min",
+    },
 }
 
 LANGUAGE_CODE = "es-cl"
@@ -104,5 +118,9 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+# WhiteNoise busca los archivos directo en las apps (sin depender de que se
+# haya corrido collectstatic), así el admin se ve bien con DEBUG=False.
+WHITENOISE_USE_FINDERS = True
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

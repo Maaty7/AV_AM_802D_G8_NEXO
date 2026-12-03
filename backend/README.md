@@ -148,6 +148,16 @@ probar desde un teléfono real). Tanto `BuildConfig.BASE_URL` como el
 esa IP) se generan automáticamente a partir de este valor en cada build —
 no hay que tocar ningún `.xml` ni `build.gradle.kts` a mano.
 
+## Acceder desde otras redes (túnel de ngrok)
+
+Ver la sección *Túnel HTTPS con ngrok* del [README principal](../README.md):
+`nexo.backend.url=https://<dominio>` en `Nexo_App/local.properties` (tiene
+prioridad sobre `nexo.backend.ip` y deja la app solo con HTTPS),
+`NGROK_DOMAIN` / `DJANGO_ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` en `.env`,
+y `scripts\iniciar-nexo.ps1 -Tunel` para abrirlo. Con el túnel, `/admin/`
+solo responde desde la propia máquina (404 desde fuera) y los endpoints
+públicos de cuentas tienen límite de peticiones por IP (429 al pasarse).
+
 ## Tests
 
 ```powershell
